@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NginxGuard — Offline Nginx Security, Reverse-Proxy & Performance Auditor</title>
+  <meta name="description" content="Zero-dependency, browser-offline static auditor for nginx.conf catching Off-by-Slash alias traversal, add_header wipeouts, CRLF injection, SSRF open proxies, and weak TLS across 18 production rules (NGX001-NGX018)." />
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121a30;
+      --panel-2: #182340;
+      --border: #26355c;
+      --text: #e6edf9;
+      --muted: #93a4c7;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --critical: #ef4444;
+      --high: #f97316;
+      --medium: #eab308;
+      --low: #38bdf8;
+      --info: #a78bfa;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: radial-gradient(circle at top right, #162347 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(11, 16, 32, 0.9);
+      padding: 16px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .logo {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #22c55e, #0ea5e9);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      color: #06131f;
+      font-size: 16px;
+      letter-spacing: -0.5px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 700;
+    }
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--muted);
+    }
+    .pill strong { color: var(--accent-2); }
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 7px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    button:hover {
+      border-color: var(--accent);
+      background: #1f2e54;
+    }
+    button.primary {
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      border-color: #38bdf8;
+      color: #ffffff;
+    }
+    button.primary:hover {
+      filter: brightness(1.08);
+    }
+    button.success {
+      background: #14532d;
+      border-color: #22c55e;
+      color: #dcfce7;
+    }
+    main {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px 24px 40px;
+    }
+    .preset-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .preset-bar span {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-right: 4px;
+    }
+    .preset-btn.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.18);
+      color: #bae6fd;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(340px, 1.05fr) minmax(360px, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 980px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .card-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(24, 35, 64, 0.65);
+    }
+    .card-header h2 {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 700;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 540px;
+      resize: vertical;
+      background: #0a0f1d;
+      color: #e2e8f0;
+      border: 0;
+      outline: none;
+      padding: 14px 16px;
+      font-family: var(--mono);
+      font-size: 12.8px;
+      line-height: 1.55;
+      tab-size: 4;
+    }
+    .summary-box {
+      padding: 16px;
+      display: grid;
+      grid-template-columns: 132px 1fr;
+      gap: 16px;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+    }
+    @media (max-width: 560px) {
+      .summary-box { grid-template-columns: 1fr; }
+    }
+    .score-ring {
+      width: 120px;
+      height: 120px;
+      border-radius: 16px;
+      background: var(--panel-2);
+      border: 2px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    .score-val {
+      font-size: 32px;
+      font-weight: 800;
+      line-height: 1;
+    }
+    .grade-badge {
+      margin-top: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      color: #bae6fd;
+    }
+    .chart-wrap {
+      width: 100%;
+    }
+    .chart-title {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .filter-row {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .filter-btn {
+      padding: 4px 10px;
+      font-size: 12px;
+      border-radius: 999px;
+    }
+    .filter-btn.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.2);
+    }
+    .findings-list {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 540px;
+      overflow-y: auto;
+    }
+    .finding {
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--muted);
+      border-radius: 10px;
+      background: #0f172b;
+      padding: 12px 14px;
+    }
+    .finding.sev-critical { border-left-color: var(--critical); }
+    .finding.sev-high { border-left-color: var(--high); }
+    .finding.sev-medium { border-left-color: var(--medium); }
+    .finding.sev-low { border-left-color: var(--low); }
+    .finding.sev-info { border-left-color: var(--info); }
+    .finding-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 6px;
+      letter-spacing: 0.3px;
+    }
+    .badge-critical { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    .badge-high { background: rgba(249, 115, 22, 0.2); color: #fdba74; }
+    .badge-medium { background: rgba(234, 179, 8, 0.2); color: #fde047; }
+    .badge-low { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; }
+    .badge-info { background: rgba(167, 139, 250, 0.2); color: #ddd6fe; }
+    .rule-id {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .line-tag {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-left: auto;
+    }
+    .finding-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin: 0 0 6px;
+    }
+    .snippet {
+      font-family: var(--mono);
+      font-size: 12px;
+      background: #080d1a;
+      border: 1px solid #1e2c4d;
+      padding: 6px 8px;
+      border-radius: 6px;
+      color: #cbd5e1;
+      overflow-x: auto;
+      margin-bottom: 6px;
+    }
+    .explain {
+      margin: 0 0 5px;
+      font-size: 12.8px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .fix {
+      margin: 0;
+      font-size: 12.8px;
+      color: #bbf7d0;
+      line-height: 1.45;
+    }
+    .empty-pass {
+      padding: 28px 16px;
+      text-align: center;
+      border: 1px dashed #22c55e;
+      border-radius: 12px;
+      background: rgba(34, 197, 94, 0.08);
+      color: #dcfce7;
+    }
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: #14532d;
+      border: 1px solid #22c55e;
+      color: #ecfdf5;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .toast.show { opacity: 1; }
+    footer {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 0 24px 28px;
+      font-size: 12.5px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">NG</div>
+      <div>
+        <h1 data-i18n="title">NginxGuard</h1>
+        <p data-i18n="subtitle">Zero-Dependency Offline Nginx Security, Reverse-Proxy &amp; Performance Auditor (NGX001-NGX018)</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <span class="pill"><strong>100%</strong> <span data-i18n="offlineBadge">Client-Side Offline</span></span>
+      <button id="langToggle" type="button">中文 / EN</button>
+      <button id="copyHardenedBtn" class="success" type="button" data-i18n="copyHardened">Copy Hardened nginx.conf</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="preset-bar">
+      <span data-i18n="presetsLabel">Presets:</span>
+      <div id="presetButtons" class="toolbar"></div>
+    </div>
+
+    <div class="grid">
+      <section class="card">
+        <div class="card-header">
+          <h2 data-i18n="editorTitle">nginx.conf Input</h2>
+          <div class="toolbar">
+            <button id="runAuditBtn" class="primary" type="button" data-i18n="runAudit">Audit Config</button>
+            <button id="clearBtn" type="button" data-i18n="clear">Clear</button>
+          </div>
+        </div>
+        <textarea id="configInput" spellcheck="false" aria-label="nginx.conf source"></textarea>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2 data-i18n="reportTitle">Security &amp; Hardening Report</h2>
+          <div class="toolbar">
+            <button id="copyMdBtn" type="button" data-i18n="exportMd">Copy Markdown</button>
+            <button id="downloadJsonBtn" type="button" data-i18n="exportJson">Export JSON</button>
+          </div>
+        </div>
+
+        <div class="summary-box">
+          <div class="score-ring" id="scoreRing">
+            <div class="score-val" id="scoreValue">100</div>
+            <div class="grade-badge" id="gradeValue">Grade A+</div>
+          </div>
+          <div class="chart-wrap">
+            <div class="chart-title">
+              <span data-i18n="riskChart">Severity Distribution (NGX001-NGX018)</span>
+              <strong id="totalFindingsLabel">0 findings</strong>
+            </div>
+            <svg id="riskSvg" viewBox="0 0 360 96" width="100%" height="96" role="img" aria-label="Severity distribution chart"></svg>
+          </div>
+        </div>
+
+        <div class="filter-row" id="filterRow"></div>
+        <div class="findings-list" id="findingsList"></div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <span data-i18n="footerLeft">Runs strictly in your browser with zero network calls, zero telemetry, and zero CDNs.</span>
+    <span>MIT License · NginxGuard v1.0.0 · 18 Production Rules</span>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module">
+    import { auditNginxConfig, formatMarkdownReport, SEVERITY_ORDER } from './assets/analyzer.mjs';
+    import { PRESETS, generateHardenedSnippet } from './assets/remediation.mjs';
+
+    const I18N = {
+      en: {
+        title: 'NginxGuard',
+        subtitle: 'Zero-Dependency Offline Nginx Security, Reverse-Proxy & Performance Auditor (NGX001-NGX018)',
+        offlineBadge: 'Client-Side Offline',
+        copyHardened: 'Copy Hardened nginx.conf',
+        presetsLabel: 'Presets:',
+        editorTitle: 'nginx.conf Input',
+        runAudit: 'Audit Config',
+        clear: 'Clear',
+        reportTitle: 'Security & Hardening Report',
+        exportMd: 'Copy Markdown',
+        exportJson: 'Export JSON',
+        riskChart: 'Severity Distribution (NGX001-NGX018)',
+        footerLeft: 'Runs strictly in your browser with zero network calls, zero telemetry, and zero CDNs.',
+        all: 'All',
+        passTitle: 'Hardened Configuration — Zero Findings!',
+        passDesc: 'All 18 static rules (NGX001-NGX018) passed with 100/100 (Grade A+).',
+        findingsWord: 'findings',
+        linePrefix: 'Line',
+        whyPrefix: 'Why:',
+        fixPrefix: 'Fix:',
+        copiedHardened: 'Copied hardened nginx.conf template!',
+        copiedMd: 'Copied Markdown PR report!',
+        downloadedJson: 'Downloaded nginxguard-report.json!',
+      },
+      zh: {
+        title: 'NginxGuard 静态安全审计台',
+        subtitle: '零依赖离线 Nginx 安全、反向代理与性能静态审计器（NGX001-NGX018）',
+        offlineBadge: '纯本地离线运行',
+        copyHardened: '一键复制加固配置',
+        presetsLabel: '内置场景：',
+        editorTitle: 'nginx.conf 配置输入',
+        runAudit: '立即审计',
+        clear: '清空',
+        reportTitle: '安全与加固审计报告',
+        exportMd: '复制 Markdown',
+        exportJson: '导出 JSON',
+        riskChart: '风险等级分布（NGX001-NGX018）',
+        footerLeft: '完全在浏览器本地执行，零网络请求、零遥测、零外部 CDN。',
+        all: '全部',
+        passTitle: '生产级加固配置 — 零风险发现！',
+        passDesc: '全部 18 条规则（NGX001-NGX018）均已通过，评分 100/100（Grade A+）。',
+        findingsWord: '项发现',
+        linePrefix: '第',
+        whyPrefix: '风险：',
+        fixPrefix: '修复：',
+        copiedHardened: '已复制生产级加固 nginx.conf 模板！',
+        copiedMd: '已复制 Markdown PR 审计报告！',
+        downloadedJson: '已导出 nginxguard-report.json！',
+      },
+    };
+
+    const SEV_COLORS = {
+      critical: '#ef4444',
+      high: '#f97316',
+      medium: '#eab308',
+      low: '#38bdf8',
+      info: '#a78bfa',
+    };
+
+    let lang = 'en';
+    let activePreset = 'offBySlashHeaderWipeout';
+    let activeFilter = 'all';
+    let currentReport = null;
+
+    const configInput = document.getElementById('configInput');
+    const presetButtons = document.getElementById('presetButtons');
+    const scoreValue = document.getElementById('scoreValue');
+    const gradeValue = document.getElementById('gradeValue');
+    const scoreRing = document.getElementById('scoreRing');
+    const totalFindingsLabel = document.getElementById('totalFindingsLabel');
+    const riskSvg = document.getElementById('riskSvg');
+    const filterRow = document.getElementById('filterRow');
+    const findingsList = document.getElementById('findingsList');
+    const toastEl = document.getElementById('toast');
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function applyI18n() {
+      const dict = I18N[lang];
+      document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+      for (const el of document.querySelectorAll('[data-i18n]')) {
+        const key = el.getAttribute('data-i18n');
+        if (dict[key]) el.textContent = dict[key];
+      }
+      renderPresets();
+      if (currentReport) renderReport(currentReport);
+    }
+
+    function renderPresets() {
+      presetButtons.innerHTML = '';
+      for (const [key, preset] of Object.entries(PRESETS)) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'preset-btn' + (key === activePreset ? ' active' : '');
+        btn.textContent = lang === 'zh' ? preset.labelZh : preset.labelEn;
+        btn.addEventListener('click', () => {
+          activePreset = key;
+          activeFilter = 'all';
+          configInput.value = preset.content;
+          renderPresets();
+          runAudit();
+        });
+        presetButtons.appendChild(btn);
+      }
+    }
+
+    function renderSvgChart(counts) {
+      const maxVal = Math.max(1, ...SEVERITY_ORDER.map((s) => counts[s] || 0));
+      const rowH = 18;
+      const barStart = 68;
+      const maxBarW = 248;
+      const parts = [];
+      SEVERITY_ORDER.forEach((sev, idx) => {
+        const y = idx * rowH + 4;
+        const count = counts[sev] || 0;
+        const barW = count === 0 ? 3 : Math.max(8, Math.round((count / maxVal) * maxBarW));
+        const fill = SEV_COLORS[sev];
+        parts.push(
+          `<text x="0" y="${y + 11}" fill="#93a4c7" font-size="11" font-family="ui-monospace,monospace">${sev.toUpperCase()}</text>` +
+          `<rect x="${barStart}" y="${y + 1}" width="${maxBarW}" height="12" rx="4" fill="#182340" />` +
+          `<rect x="${barStart}" y="${y + 1}" width="${barW}" height="12" rx="4" fill="${fill}" />` +
+          `<text x="${barStart + maxBarW + 10}" y="${y + 11}" fill="#e6edf9" font-size="11" font-weight="700" font-family="ui-monospace,monospace">${count}</text>`
+        );
+      });
+      riskSvg.innerHTML = parts.join('');
+    }
+
+    function renderFilters(report) {
+      const dict = I18N[lang];
+      filterRow.innerHTML = '';
+      const keys = ['all', ...SEVERITY_ORDER];
+      for (const key of keys) {
+        const count = key === 'all' ? report.totalFindings : (report.counts[key] || 0);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'filter-btn' + (activeFilter === key ? ' active' : '');
+        btn.textContent = `${key === 'all' ? dict.all : key.toUpperCase()} (${count})`;
+        btn.addEventListener('click', () => {
+          activeFilter = key;
+          renderReport(report);
+        });
+        filterRow.appendChild(btn);
+      }
+    }
+
+    function renderReport(report) {
+      const dict = I18N[lang];
+      scoreValue.textContent = String(report.score);
+      gradeValue.textContent = `Grade ${report.grade}`;
+      const borderColor =
+        report.score >= 90 ? '#22c55e' : report.score >= 70 ? '#eab308' : '#ef4444';
+      scoreRing.style.borderColor = borderColor;
+      scoreValue.style.color = borderColor;
+      totalFindingsLabel.textContent = `${report.totalFindings} ${dict.findingsWord}`;
+
+      renderSvgChart(report.counts);
+      renderFilters(report);
+
+      const visible = activeFilter === 'all'
+        ? report.findings
+        : report.findings.filter((f) => f.severity === activeFilter);
+
+      if (report.findings.length === 0) {
+        findingsList.innerHTML = `
+          <div class="empty-pass">
+            <h3>${escapeHtml(dict.passTitle)}</h3>
+            <p>${escapeHtml(dict.passDesc)}</p>
+          </div>`;
+        return;
+      }
+
+      if (visible.length === 0) {
+        findingsList.innerHTML = `<div class="explain" style="padding:16px;text-align:center;">No findings for filter "${escapeHtml(activeFilter)}".</div>`;
+        return;
+      }
+
+      findingsList.innerHTML = visible
+        .map((f) => {
+          const lineLabel = lang === 'zh' ? `${dict.linePrefix} ${f.line} 行` : `${dict.linePrefix} ${f.line}`;
+          return `
+            <article class="finding sev-${escapeHtml(f.severity)}">
+              <div class="finding-top">
+                <span class="badge badge-${escapeHtml(f.severity)}">${escapeHtml(f.severity)}</span>
+                <span class="rule-id">${escapeHtml(f.id)}</span>
+                <span class="line-tag">${escapeHtml(lineLabel)} · ${escapeHtml(f.scope || 'root')}</span>
+              </div>
+              <h3 class="finding-title">${escapeHtml(f.title)}</h3>
+              <div class="snippet">${escapeHtml(f.snippet)}</div>
+              <p class="explain"><strong>${escapeHtml(dict.whyPrefix)}</strong> ${escapeHtml(f.explanation)}</p>
+              <p class="fix"><strong>${escapeHtml(dict.fixPrefix)}</strong> ${escapeHtml(f.fix)}</p>
+            </article>`;
+        })
+        .join('');
+    }
+
+    function runAudit() {
+      currentReport = auditNginxConfig(configInput.value, { fileName: `${activePreset || 'custom'}.conf` });
+      renderReport(currentReport);
+    }
+
+    async function copyText(text, successMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const tmp = document.createElement('textarea');
+        tmp.value = text;
+        document.body.appendChild(tmp);
+        tmp.select();
+        document.execCommand('copy');
+        tmp.remove();
+      }
+      showToast(successMsg);
+    }
+
+    document.getElementById('langToggle').addEventListener('click', () => {
+      lang = lang === 'en' ? 'zh' : 'en';
+      applyI18n();
+    });
+
+    document.getElementById('runAuditBtn').addEventListener('click', runAudit);
+    document.getElementById('clearBtn').addEventListener('click', () => {
+      activePreset = '';
+      configInput.value = '';
+      renderPresets();
+      runAudit();
+    });
+
+    document.getElementById('copyHardenedBtn').addEventListener('click', () => {
+      copyText(generateHardenedSnippet(), I18N[lang].copiedHardened);
+    });
+
+    document.getElementById('copyMdBtn').addEventListener('click', () => {
+      if (!currentReport) runAudit();
+      copyText(formatMarkdownReport(currentReport), I18N[lang].copiedMd);
+    });
+
+    document.getElementById('downloadJsonBtn').addEventListener('click', () => {
+      if (!currentReport) runAudit();
+      const blob = new Blob([JSON.stringify(currentReport, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'nginxguard-report.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast(I18N[lang].downloadedJson);
+    });
+
+    configInput.addEventListener('input', () => {
+      runAudit();
+    });
+
+    // Boot default preset
+    configInput.value = PRESETS[activePreset].content;
+    applyI18n();
+    runAudit();
+  </script>
+</body>
+</html>

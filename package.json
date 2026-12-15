@@ -1,0 +1,29 @@
+{
+  "name": "nginxguard",
+  "version": "1.0.0",
+  "description": "Zero-upload static Nginx security, reverse-proxy vulnerability (off-by-slash, header wipeout, CRLF, SSRF) & performance auditor",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "nginxguard": "./bin/nginxguard.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "demo": "node bin/nginxguard.mjs demo",
+    "sync-docs": "mkdir -p docs/assets && cp src/parser.mjs src/remediation.mjs src/analyzer.mjs docs/assets/"
+  },
+  "keywords": [
+    "nginx",
+    "reverse-proxy",
+    "security-audit",
+    "off-by-slash",
+    "crlf",
+    "ssrf",
+    "devsecops",
+    "offline"
+  ],
+  "author": "zoupeng-ai"
+}
